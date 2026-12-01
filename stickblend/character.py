@@ -471,8 +471,8 @@ def animate(ch, fn, frames, step=2, start=1):
         st = fn((f - start) / bpy.context.scene.render.fps)
         pose_frame(ch, f, st["rig"], st.get("mood", "neutral"), st.get("blink", False), st.get("mouth", 0.0), st.get("look", (0, 0)), st.get("hidden", False))
 
-def face_key(spec, mood, blink, mouth):
-    return f"{mood}_{int(blink)}_{round(mouth * 4)}"
+def face_key(spec, mood, blink, mouth, look=(0, 0)):
+    return f"{mood}_{int(blink)}_{round(mouth * 4)}_{round(look[0] * 2)}_{round(look[1] * 2)}"
 
 def pose_frame(ch, frame, rigw, mood="neutral", blink=False, mouth=0.0, look=(0, 0), hidden=False):
     """Setzt alle Keys fuer ein Bild. rigw = rig.to_world(stick_rig(...), pos, yaw) (three-Achsen)."""
@@ -485,10 +485,10 @@ def pose_frame(ch, frame, rigw, mood="neutral", blink=False, mouth=0.0, look=(0,
         for k, e in zip(keys, es): e.location = tb(J[k]); e.keyframe_insert("location", frame=frame)
         if rest:
             a = J["ankle"]; s = rest[0]
-            s.location = tb(Vector((a.x, max(0.032, a.y - 0.01), a.z)) + fwd * 0.045); s.rotation_quaternion = tq(rigw["yq"])
+            s.location = tb(Vector((a.x, a.y - 0.01, a.z)) + fwd * 0.045); s.rotation_quaternion = tq(rigw["yq"])
             s.keyframe_insert("location", frame=frame); s.keyframe_insert("rotation_quaternion", frame=frame)
     F = ch.spec.get("face", {})
-    key = face_key(ch.spec, mood, blink, mouth)
+    key = face_key(ch.spec, mood, blink, mouth, look)
     if key not in ch.faces:
         new = True
         _face_variant(ch, key, facemod.face_prims(mood, blink, round(mouth * 4) / 4, look, F.get("stubble", False), F.get("age", 0), F.get("nose", True),

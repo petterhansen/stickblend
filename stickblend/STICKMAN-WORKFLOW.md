@@ -49,11 +49,14 @@ Szenenlicht wirkt auf sie über `mats.set_scene_light(tint, rim_strength, rim_co
 stickblend/
   specs.py        Steckbriefe aller Figuren          <- neue Figuren hier eintragen
   rig.py          Skelett, IK, Posen-Bibliothek (POSES), Überblendung, Laufzyklus
-  face.py         Mimiken (16 Moods) als Strich-Primitive
-  character.py    Figur bauen (build), animieren (animate / pose_frame), Haare, Hüte, Extras
+  face.py         Mimiken (30 Moods inkl. wink/grin/hype/ooh/cringe/dead/love/starstruck/cheeky/wtf/rage/cool) als Strich-Primitive
+  character.py    Figur bauen (build), animieren (animate / pose_frame mit dynamischem look), Haare, Hüte, Extras
+  mocap.py        Video-zu-Stickman Motion-Capture-Retargeter (2-Bone-Arm/Bein-IK, L/R-Unswap, Despike, SLERP-Torso)
+  fx.py           Partikel, prozedurales & Mantaflow-Feuer/Rauch, Mantaflow-Flüssigkeiten, Poof/Staub/Konfetti/Laub
   mats.py         Materialien: flache Füllung + Randzone, Tuschekontur, Szenenlicht
   geo.py          Geometrie-Helfer, Konturhülle (Geometry Nodes, kamera-abhängige Breite)
   stage.py        Testbühne, Kamera, Render-Presets
+  tools/          CLI-Werkzeuge (safezone_check.py, track_pose.py, polyhaven.py, fetch_audio.py)
   lineup.py       Kontroll-Render: alle Figuren + Drehung (vorne/3/4/Profil/hinten)
   demo_shot.py    Vorlage für ein Shot-Skript
 ```
@@ -231,3 +234,51 @@ Alle Presets rendern 1080×1920 in EEVEE (`stage.PRESETS`):
 - **Profil-Mimik:** Die Mimik ist in Seitenansicht nur halb sichtbar. Das ist physikalisch korrekt, aber bei Profil-Dialogen ist eine 3/4-Drehung besser.
 - **Keine Umgebungen:** Das Paket enthält keine Welten. Kenney- und Quaternius-Kits (`assets3d/`) direkt in Blender importieren, ohne den Umweg über GLB aus three.js.
 - **Laufzyklus:** stammt aus der three.js-Factory und wirkt etwas steif. Er lässt sich in `rig.stick_rig` nachjustieren.
+
+## Effekte: Partikel und Volumen (`stickblend/fx.py`)
+Zustandslos: jedes Bild berechnet die Partikel aus ihrer Geburtszeit neu. Darum gibt es kein Backen, und RESUME, parallele Sets und Standbilder funktionieren unverändert. Nach dem Aufbau einmal `fx.install()` aufrufen, für Rauch und Asche `fx.volume_quality(sc, final=...)`.
+- **Fertig:**
+  - `fx.rain(name, center, size=(b, t), top=…)`: Striche und Spritzer (auch auf unebenem Gelände `ground=fn(x, y)`, Frustum-Culling aktiv).
+  - `fx.snow(...)`: taumelnde Flocken (Frustum-Culling aktiv).
+  - `fx.fire(name, center, radius, height)`: realistisches prozedurales 3D-Volumenfeuer (`style="realistic"`, Standard: 4D-Turbulenz-Warping + physikalische `Blackbody`-Glut 950–3750 K ohne Backen), Funken, Rauch und flackerndes Licht. `style="3d"` nutzt stilisierte 3D-Comic-Tropfen (`fx.flame3d`), `style="cards"` 2D-Karten, `style="volume"` Partikel-Volumen.
+  - `fx.poof(name, center, t0, radius=0.9, duration=0.55)`: knackige Comic-Rauchwolke für Objekt-/Figurenwechsel (`fx.puff`).
+  - `fx.dust(name, center, t0, t1=None)`: Boden-Staubwölkchen (Schritte, Landungen, Renn-Staub).
+  - `fx.confetti(name, center, t0, t1=None)`: buntes, taumelndes Konfetti mit Farbpalette pro Partikel.
+  - `fx.leaves(name, center, size=...)`: wirbelndes Laub über Waldwegen/Parks.
+  - Bei Regen, Schnee und Laub `center` um die Kamera legen. `center_fn(t)` folgt einer fahrenden Kamera.
+- **Eigene Emitter:** `fx.Emitter(name, count, t0, t1, spawn, life, gravity, drag, wind, turb, buoy, size, ground, look, cull_behind=False, fade_out=0.0)`.
+  - `spawn`: `fx.disc`, `fx.box`, `fx.sphere` oder `fx.path`.
+  - `look`: `fx.billow` (Volumenwolke: Asche, Rauch, Glutwolke mit Kern-Glühen), `fx.puff` (stilisierte Comic-Wolke mit Fresnel-Rim, kein EEVEE-Volumen-Blur), `fx.sprite` (Kleinteile, Glühen über Alter oder `palette=(...)` pro Partikel) oder `fx.streak` (exakt in Flugrichtung per `AlignRotationToVector`).
+  - `count` ist die Gesamtzahl über t0..t1. In den Presets bedeutet `count` dagegen „gleichzeitig im Bild“ (bei einmaligen Bursts wie `poof`/`dust`/`confetti` mit `t1=None` = Burst-Anzahl).
+  - `fx.clear(purge=True)` meldet den Frame-Handler ab und räumt erzeugte Blender-Objekte auf.
+- **Beispiele:** `C:\AI\claude-shorts\fx-test\` (Vulkan mit Aschesäule und Glutwolke, Feuer, Regen, Schnee).
+- **Feuersimulation (Mantaflow):** `fx.fire_sim(name, domain_min, domain_max, f0, f1, cache_dir, sources=[...], obstacles=[...], res=64, noise=True, noise_scale=2, flame_smoke=0.65, smoke_density=0.45, smoke_color="1c1a18", dissolve_speed=18)`.
+  - Echte Fluid-Gas/Feuer-Simulation mit Kollisions-Obstacles (Holzscheite, Blöcke, Wände, Figuren), Wavelet-Noise-Upres (`res=64 × 2 = 128`) und OpenVDB-Fingerabdruck-Cache (wird nur einmal gebacken; Shader-/Licht-Änderungen rendern ohne Neubacken).
+  - **Rauchstau in geschlossenen Räumen / Glasboxen:** `dissolve_speed=0` schaltet das Auflösen ab (`use_dissolve_smoke = False`), sodass sich Rauch unter Decken/in Boxen physikalisch ansammelt. Kollisionswände sollten reale Dicke (~6–8 cm) haben.
+- **Flüssigkeit:** `fx.liquid(name, domain_min, domain_max, f0, f1, cache_dir, res, blocks=[(min, max)], inflows=[dict(min, max, vel, on=(t0, t1))], obstacles=[obj], look="water"|"molasses"|"mud"|"lava"|"slime", open_sides=("front",))`.
+  - Mantaflow, wird einmal in `cache_dir` gebacken und nur bei geänderten Parametern neu (Fingerabdruck inkl. `open_sides`).
+  - `water` und `slime` nutzen klares EEVEE-`BLENDED`-Alpha + Fresnel-Glanz (Figuren unter Wasser bleiben sichtbar); `lava` hat einen prozeduralen Basaltkrusten-Shader mit glühenden Magmarissen.
+  - Offene Seiten (`open_sides=()` für geschlossene Tanks/Glasboxen; Standard `("front",)` für ausströmende Wellen).
+  - **Keine Mantaflow-Viskosität bei großen Szenen:** Sie lässt die Flüssigkeit erstarren. Zähigkeit nur über das Aussehen zeigen.
+  - Den Cache-Ordner nicht ins Git legen (`out/cache/...`).
+- **Schärfe von Volumen:** EEVEE rechnet Volumen in einem groben Kamera-Raster, deshalb bleiben `billow`-Wolken immer weich. Für scharfes Volumenfeuer `volumetric_tile_size = "2"` und engen Clip-Bereich (`start=0.5, end=12.0`) setzen. In Blender 5.x die Voxelgröße bei „Points to Volume“ nur über den Menü-Eingang `Resolution Mode = "Size"` setzen, sonst gilt still „Amount 64“.
+
+---
+
+## Video-Motion-Capture (`stickblend/mocap.py` & `tools/track_pose.py`)
+Überträgt Tänze, Gesten und Reaktionen aus beliebigen Videos (MP4/MOV) per YOLO11-Pose direkt auf jede Stickman-Figur:
+1. **Video tracken** (mit lokalem Python + `ultralytics`):
+   ```powershell
+   python stickblend/tools/track_pose.py tanz.mp4 out/tanz_pose.json
+   ```
+2. **In Blender animieren:**
+   ```python
+   from stickblend import mocap, character, rig
+   seq = mocap.load("out/tanz_pose.json")
+   character.animate(ch, lambda t: dict(
+       rig=mocap.rig_at(seq, spec, t, base_pos=(0, 0, 0)),
+       mood="cool", blink=rig.blink_at(t),
+   ), frames=180, step=1)
+   ```
+- **Enthaltene Filter:** L/R-Gelenk-Unswap, Median-Despike, FPS-unabhängige Glättung, zeitlich kontinuierliche SLERP-Torso-Quaternions, 2-Bone-IK für Arme (`_solve_arm_ik`) und Beine (`_solve_leg_ik`), stetiger Torso-Kollisionsabweiser und Ganzkörper-Boden-Grounding.
+- **Grenzen:** Ideal für stehende Tänze, Kicks, Verbeugungen, Hüpfer und Gesten. Bei reinen 360°-Boden-Spins (Breakdance-Windmill) oder flach zur Kamera liegenden Moves (The Worm) verdecken sich Gelenke im 2D-Bild.

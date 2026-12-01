@@ -73,11 +73,38 @@ def flatten(chars, cam, frames, step=2, start=1, lw_px=LW_PX, pov=None, pov_hand
     casting 3D shadows), and if `pov_hands=True` its 3D arms/hands remain camera-visible.
     """
     sc = bpy.context.scene; ink = mats.STYLE["ink"]
-    coll = bpy.data.collections.new("flat"); sc.collection.children.link(coll)
+    coll = bpy.data.collections.new("flat")
     for ch in chars: make_proxy(ch)
-    for f in range(start, start + frames, step):
+    # Waehrend des Flattens nur Kamera, Figuren und deren Eltern-Sammlungen auswerten (vermeidet O(N^2)-Depsgraph-Kosten und Partikel/Welt-Updates)
+    keep_colls = set()
+    def _mark_obj(obj):
+        while obj is not None:
+            for c_ in obj.users_collection: keep_colls.add(c_)
+            obj = obj.parent
+    _mark_obj(cam)
+    for ch in chars:
+        keep_colls.add(ch.coll)
+        for o_ in ch.coll.all_objects: _mark_obj(o_)
+    def _has_keep(c_):
+        if c_ in keep_colls: return True
+        return any(_has_keep(ch_c) for ch_c in c_.children)
+    excluded = []
+    for lc in bpy.context.view_layer.layer_collection.children:
+        if not lc.exclude and not _has_keep(lc.collection):
+            lc.exclude = True; excluded.append(lc)
+    _closed_cache = {}
+    def _is_closed(me_):
+        cid = me_.as_pointer()
+        v = _closed_cache.get(cid)
+        if v is None: v = _closed(me_); _closed_cache[cid] = v
+        return v
+    try:
+      asp = sc.render.resolution_x / max(1.0, sc.render.resolution_y)
+      for f in range(start, start + frames, step):
         sc.frame_set(f); dg = bpy.context.evaluated_depsgraph_get()
         active_pov = pov(f) if callable(pov) else pov
+        cam_inv = cam.matrix_world.inverted()
+        tan_v = (cam.data.sensor_height * 0.5) / max(1.0, cam.data.lens)
         for ch in chars:
             if pov is not None and pov_hands:
                 is_pov = (ch is active_pov)
@@ -88,6 +115,12 @@ def flatten(chars, cam, frames, step=2, start=1, lw_px=LW_PX, pov=None, pov_hand
             if ch is active_pov:
                 continue
             anchor = ch.E_torso.matrix_world.translation.copy()
+            # Frustum-Culling: Figuren weit ausserhalb des Bildfelds / hinter der Kamera / >320m ueberspringen
+            lc_pt = cam_inv @ anchor
+            if lc_pt.z >= 1.5: continue
+            depth_c = max(0.1, -lc_pt.z)
+            if depth_c > 320.0: continue
+            if abs(lc_pt.y) > depth_c * tan_v + 2.8 or abs(lc_pt.x) > depth_c * tan_v * asp + 2.8: continue
             cp, n, R, U = _cam_basis(cam, anchor)
             Lw = (Vector(LIGHT_POS) - anchor).normalized() if LIGHT_POS is not None else (R * LIGHT[0] + U * LIGHT[1] + n * LIGHT[2]).normalized()
             lw = lw_px * _px_to_world(cam, (cp - anchor).length) / 2
@@ -98,16 +131,23 @@ def flatten(chars, cam, frames, step=2, start=1, lw_px=LW_PX, pov=None, pov_hand
             for o in ch.coll.all_objects:
                 if o.type != "MESH" or o.name.endswith("_ink") or o.hide_render: continue
                 kind = _classify(o, ch)
-                eo = o.evaluated_get(dg); me = eo.to_mesh(); M = eo.matrix_world; N3 = M.to_3x3().inverted_safe().transposed()
+                use_eval = bool(o.modifiers)
+                if use_eval:
+                    eo = o.evaluated_get(dg); me = eo.to_mesh(); M = eo.matrix_world
+                else:
+                    eo = None; me = o.data; M = o.matrix_world
+                N3 = M.to_3x3().inverted_safe().transposed()
                 P = [proj(M @ v.co) for v in me.vertices]
                 VN = [(N3 @ v.normal).normalized() for v in me.vertices]
                 if kind == "face":   # Baender auf der Kopfkugel: sichtbar, wenn die Kugelstelle zur Kamera zeigt
                     sel = [p for p in me.polygons if ((M @ p.center) - hc).normalized().dot(n) > 0.12]
                 elif kind == "torsopart":   # Kontur ueber Normalen; offene Ringe (Guertel) haben nach innen zeigende Normalen -> beidseitig zulassen, Seite entscheidet unten
-                    sel = [p for p in me.polygons if (N3 @ p.normal).dot(n) > 0.0] if _closed(me) else list(me.polygons)
+                    sel = [p for p in me.polygons if (N3 @ p.normal).dot(n) > 0.0] if _is_closed(me) else list(me.polygons)
                 else:
                     sel = [p for p in me.polygons if (N3 @ p.normal).dot(n) > 0.0]
-                if not sel: eo.to_mesh_clear(); continue
+                if not sel:
+                    if use_eval: eo.to_mesh_clear()
+                    continue
                 groups = [(kind, sel)]
                 if kind in ("headpart", "torsopart"):   # vor / hinter dem Traeger trennen
                     if kind == "headpart":   # Kopf = Kugel: Richtung vom Mittelpunkt
@@ -147,7 +187,7 @@ def flatten(chars, cam, frames, step=2, start=1, lw_px=LW_PX, pov=None, pov_hand
                     bound = [(P[a_], P[b_]) for (a_, b_), c in ecount.items() if c == 1] if gk not in ("face", "stick", "armstick") else []
                     parts.append(dict(kind=gk, depth=depth, fills=fills, bound=bound, layer=_layer(o, ch), name=o.name))
                     if gk in ("head", "torso"): base[gk] = depth
-                eo.to_mesh_clear()
+                if use_eval: eo.to_mesh_clear()
             # Pruefe pro Seite (armL/armR), ob die Hand direkt vor dem Gesicht liegt (z. B. facepalm, whisper)
             rH_face = ch.pr["headR"]
             face_arms = set()
@@ -187,14 +227,17 @@ def flatten(chars, cam, frames, step=2, start=1, lw_px=LW_PX, pov=None, pov_hand
                     else:
                         if is_hand: p["depth"] += 0.008
             parts.sort(key=lambda p: p["depth"])
-            verts, faces, fmat, fshade, mlist = [], [], [], [], []
+            verts, uvs2d, faces, fmat, fshade, mlist = [], [], [], [], [], []
             def mid(k, shaded=True):
                 m = mats.flat2d(k[0], k[1], k[2], k[3], shaded)
                 if m not in mlist: mlist.append(m)
                 return mlist.index(m)
             def W(x, y, d): return anchor + R * x + U * y + n * d
             def poly(pts, layer, mi, shades=None):
-                i0 = len(verts); verts.extend(W(q[0], q[1], layer) for q in pts); faces.append(list(range(i0, len(verts)))); fmat.append(mi)
+                i0 = len(verts)
+                verts.extend(W(q[0], q[1], layer) for q in pts)
+                uvs2d.extend((q[0], q[1]) for q in pts)
+                faces.append(list(range(i0, len(verts)))); fmat.append(mi)
                 fshade.append(shades or [1.0] * len(pts))
             for li, p in enumerate(parts):
                 Lr = p["depth"]; shaded = p["kind"] not in ("face", "stick", "armstick")
@@ -213,18 +256,28 @@ def flatten(chars, cam, frames, step=2, start=1, lw_px=LW_PX, pov=None, pov_hand
                         poly([(x + math.cos(2 * math.pi * k / 8) * lw, y + math.sin(2 * math.pi * k / 8) * lw) for k in range(8)], Lr + 0.0003, mi)
             bias = getattr(ch, "flat_bias", 0.0); bias = bias(f) if callable(bias) else bias   # Ebene zur Kamera ruecken (vor Waende), Bildgroesse bleibt gleich
             dist = (cp - anchor).length; kb = max(0.05, (dist - bias) / dist) if bias else 1.0
-            me = bpy.data.meshes.new(f"flat_{ch.name}_{f:04d}"); me.from_pydata([tuple(cp + (v - cp) * kb) for v in verts], [], faces)
+            me = bpy.data.meshes.new(f"flat_{ch.name}_{f:04d}")
+            me.from_pydata([tuple(cp + (v - cp) * kb) for v in verts] if bias else [tuple(v) for v in verts], [], faces)
             for m in mlist: me.materials.append(m)
             ca = me.color_attributes.new("shade", "BYTE_COLOR", "CORNER"); uvl = me.uv_layers.new(name="puppet")
-            sh = mats.SHADE
-            for poly_, mi, shs in zip(me.polygons, fmat, fshade):
-                poly_.material_index = mi
-                for li_, s_ in zip(poly_.loop_indices, shs):
-                    ca.data[li_].color = (sh[0] + (1 - sh[0]) * s_, sh[1] + (1 - sh[1]) * s_, sh[2] + (1 - sh[2]) * s_, 1.0)
-                    v = Vector(verts[me.loops[li_].vertex_index]) - anchor; uvl.data[li_].uv = (R.dot(v), U.dot(v))
+            sh0, sh1, sh2 = mats.SHADE[0], mats.SHADE[1], mats.SHADE[2]
+            if fmat: me.polygons.foreach_set("material_index", fmat)
+            ca_flat = []
+            for shs in fshade:
+                for s_ in shs:
+                    ca_flat.extend((sh0 + (1.0 - sh0) * s_, sh1 + (1.0 - sh1) * s_, sh2 + (1.0 - sh2) * s_, 1.0))
+            if ca_flat: ca.data.foreach_set("color", ca_flat)
+            uv_flat = []
+            for fc in faces:
+                for vi in fc:
+                    uv_flat.extend(uvs2d[vi])
+            if uv_flat: uvl.data.foreach_set("uv", uv_flat)
             ob = bpy.data.objects.new(me.name, me); coll.objects.link(ob); ob.visible_shadow = False; ob.lineart.usage = "EXCLUDE"
             keys = ([(start, True)] if f > start else ([(start - 1, True)] if start > 1 else [])) + [(f, False), (f + step, True)]   # vor dem eigenen Frame unsichtbar (Einzelbilder!)
             for kf, hide in keys: ob.hide_render = hide; ob.keyframe_insert("hide_render", frame=kf)
+    finally:
+        for lc in excluded: lc.exclude = False
+        sc.collection.children.link(coll)
     sc.frame_set(start)
     return coll
 
