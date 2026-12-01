@@ -1188,10 +1188,10 @@ LIQUIDS = {
     # tension = Oberflaechenspannung (zieht Tropfen zu dicken Klumpen zusammen, ideal fuer Schleim/Lava).
     # time_scale = Standard-Fliessgeschwindigkeit (Wasser = 1.0, Schleim = 0.82, Lava = 0.58).
     "water":    dict(col="1c7ed6", rough=0.04, trans=0.75, alpha=0.42, ior=1.33, visc=0.0,   tension=0.0, time_scale=1.0,  smooth=2, emit=0.0,  coat=1.0),
-    "molasses": dict(col="2a0e02", rough=0.28, trans=0.0,  alpha=1.0,  ior=1.45, visc=0.04,  tension=0.3, time_scale=0.82, smooth=4, emit=0.0,  coat=0.15, spec=0.25),
-    "mud":      dict(col="5a4028", rough=0.55, trans=0.0,  alpha=1.0,  ior=1.4,  visc=0.055, tension=0.35,time_scale=0.78, smooth=4, emit=0.0,  coat=0.0,  spec=0.3),
-    "lava":     dict(col="ff4a0a", rough=0.65, trans=0.0,  alpha=1.0,  ior=1.4,  visc=0.075, tension=0.3, time_scale=0.75, smooth=4, emit=4.5,  crust=True),
-    "slime":    dict(col="52d824", rough=0.12, trans=0.35, alpha=0.72, ior=1.4,  visc=0.035, tension=0.9, time_scale=0.90, smooth=5, emit=0.35, coat=0.9),
+    "molasses": dict(col="2a0e02", rough=0.28, trans=0.0,  alpha=1.0,  ior=1.45, visc=0.025, tension=0.3, time_scale=0.82, smooth=4, emit=0.0,  coat=0.15, spec=0.25),
+    "mud":      dict(col="5a4028", rough=0.55, trans=0.0,  alpha=1.0,  ior=1.4,  visc=0.04,  tension=0.2, time_scale=0.76, smooth=2, emit=0.0,  coat=0.0,  spec=0.3),
+    "lava":     dict(col="ff4a0a", rough=0.65, trans=0.0,  alpha=1.0,  ior=1.4,  visc=0.06,  tension=0.0, time_scale=0.68, smooth=1, emit=4.5,  crust=True),
+    "slime":    dict(col="52d824", rough=0.12, trans=0.35, alpha=0.72, ior=1.4,  visc=0.008, tension=2.2, time_scale=0.95, smooth=5, emit=0.35, coat=0.9),
 }
 
 
