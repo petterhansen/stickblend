@@ -16,12 +16,11 @@ Re-render the showcase yourself with:
 blender -b --factory-startup -P stickblend/demo_showcase.py
 ```
 
-### Physics FX (`stickblend/fx.py`) & Video Motion Capture (`stickblend/mocap.py`)
+### Physics FX (`stickblend/fx.py`)
 
 <p align="center">
-  <img src="docs/fx_fire_block.gif" alt="Mantaflow fire and smoke colliding with an obstacle block" width="210" />
-  <img src="docs/fx_fire_glassbox.gif" alt="Mantaflow fire and accumulating smoke inside a glass box" width="210" />
-  <img src="docs/mocap_dance.gif" alt="Video-to-Stickman motion capture side-by-side comparison" width="300" />
+  <img src="docs/fx_fire_block.gif" alt="Mantaflow fire and smoke colliding with an obstacle block" width="280" />
+  <img src="docs/fx_fire_glassbox.gif" alt="Mantaflow fire and accumulating smoke inside a glass box" width="280" />
 </p>
 <p align="center">
   <img src="docs/fx_liquids.gif" alt="Mantaflow liquid glass box fill: Water, Slime, and Crusted Lava with reacting Stickman" width="660" />
@@ -30,6 +29,13 @@ blender -b --factory-startup -P stickblend/demo_showcase.py
 - **Mantaflow Fire & Smoke (`fx.fire_sim`):** Real 3D gas/fire fluid simulation with collision obstacles (logs, ceilings, rooms), variable smoke (`flame_smoke`, `smoke_density`, `dissolve_speed=0` for enclosed smoke accumulation), and automatic OpenVDB fingerprint caching.
 - **Mantaflow Liquids (`fx.liquid`):** Closed-tank or wave simulations with crystal-clear Fresnel `water`, translucent `slime`, procedural crusted `lava`, `mud`, and `molasses`.
 - **Stateless Particle FX:** Analytical fast-path & vectorized curl turbulence for `fx.rain`, `fx.snow`, `fx.leaves`, `fx.confetti` (per-particle color palettes), `fx.poof`, `fx.dust`, and procedural `fx.fire`.
+
+### Video Motion Capture (`stickblend/mocap.py`)
+
+<p align="center">
+  <img src="docs/mocap_dance.gif" alt="Video-to-Stickman motion capture side-by-side comparison" width="480" />
+</p>
+
 - **Video-to-Stickman Mocap (`stickblend/mocap.py` + `tools/track_pose.py`):** Track any dance or gesture video with YOLO11-Pose (`python stickblend/tools/track_pose.py video.mp4 pose.json`) and retarget directly onto any Stickman with 2-bone arm/leg IK, L/R unswap, despiking, continuous quaternion smoothing, and torso collision avoidance.
 
 ## Prerequisites
