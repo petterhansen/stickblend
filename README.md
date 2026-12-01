@@ -9,12 +9,28 @@
 Create vertical **2.5D stickman story shorts** rendered in **Blender 5.2 EEVEE** (photorealistic CC0 3D worlds with flat 2.5D stickmen casting real shadows) and composited in **Remotion** (Gemini TTS voiceover, Whisper word timings, royalty-free music, CC0 SFX, captions, and SVG overlays).
 
 ### Character Customization & Animation
-Mix and match hats (`tophat`, `fedora`, `bowler`, `beret`, `crown`, `pickelhaube`, `cap`, `beanie`), hair (`parted`, `ponytail`, `bun`, `afro`, `curly`, `spiky`, `mohawk`), outfits (`cape`, `apron`, `suspenders`, `tie`, `scarf`, `skirt`, `medals`, `epaulettes`), facial details (`mustache`, `beard`, `goatee`, `freckles`, `scar`, `eyelashes`, `glasses`, `monocle`), and procedural poses (`facepalm`, `present`, `clap`, `hips`, `wave`, `bow`, `whisper`, `crossed`, `kick`, `cheer`, `kneel`, `nervous`, `lean_back`, plus walk/run cycles and automatic blinking).
+Mix and match hats (`tophat`, `fedora`, `bowler`, `beret`, `crown`, `pickelhaube`, `cap`, `beanie`), hair (`parted`, `ponytail`, `bun`, `afro`, `curly`, `spiky`, `mohawk`), outfits (`cape`, `apron`, `suspenders`, `tie`, `scarf`, `skirt`, `medals`, `epaulettes`), facial details (`mustache`, `beard`, `goatee`, `freckles`, `scar`, `eyelashes`, `glasses`, `monocle`), **30 facial moods** (including `wink`, `grin`, `hype`, `ooh`, `cringe`, `dead`, `love`, `starstruck`, `cheeky`, `wtf`, `rage`, `cool` + dynamic eye `look`), and procedural poses (`facepalm`, `present`, `clap`, `hips`, `wave`, `bow`, `whisper`, `crossed`, `kick`, `cheer`, `kneel`, `nervous`, `lean_back`, plus walk/run cycles and automatic blinking).
 
 Re-render the showcase yourself with:
 ```powershell
 blender -b --factory-startup -P stickblend/demo_showcase.py
 ```
+
+### Physics FX (`stickblend/fx.py`) & Video Motion Capture (`stickblend/mocap.py`)
+
+<p align="center">
+  <img src="docs/fx_fire_block.gif" alt="Mantaflow fire and smoke colliding with an obstacle block" width="230" />
+  <img src="docs/fx_fire_glassbox.gif" alt="Mantaflow fire and accumulating smoke inside a glass box" width="230" />
+  <img src="docs/mocap_dance.gif" alt="Video-to-Stickman motion capture dance with 2-bone arm and leg IK" width="185" />
+</p>
+<p align="center">
+  <img src="docs/fx_liquids.gif" alt="Mantaflow liquid glass box fill: Water, Slime, and Crusted Lava with reacting Stickman" width="660" />
+</p>
+
+- **Mantaflow Fire & Smoke (`fx.fire_sim`):** Real 3D gas/fire fluid simulation with collision obstacles (logs, ceilings, rooms), variable smoke (`flame_smoke`, `smoke_density`, `dissolve_speed=0` for enclosed smoke accumulation), and automatic OpenVDB fingerprint caching.
+- **Mantaflow Liquids (`fx.liquid`):** Closed-tank or wave simulations with crystal-clear Fresnel `water`, translucent `slime`, procedural crusted `lava`, `mud`, and `molasses`.
+- **Stateless Particle FX:** Analytical fast-path & vectorized curl turbulence for `fx.rain`, `fx.snow`, `fx.leaves`, `fx.confetti` (per-particle color palettes), `fx.poof`, `fx.dust`, and procedural `fx.fire`.
+- **Video-to-Stickman Mocap (`stickblend/mocap.py` + `tools/track_pose.py`):** Track any dance or gesture video with YOLO11-Pose (`python stickblend/tools/track_pose.py video.mp4 pose.json`) and retarget directly onto any Stickman with 2-bone arm/leg IK, L/R unswap, despiking, continuous quaternion smoothing, and torso collision avoidance.
 
 ## Prerequisites
 - **Blender 5.2** (default Windows path: `C:\Program Files\Blender Foundation\Blender 5.2\blender.exe`)
@@ -52,8 +68,7 @@ npx remotion render src/index.ts MyShort out/my-short/final.mp4 --codec h264 --c
 ```
 
 ## One-Take Shorts & Examples
-For a single continuous camera flight (no cuts) use `.\stickblend-shorts
-ew_short.ps1 -Slug my-short -Template onetake`.
+For a single continuous camera flight (no cuts) use `.\stickblend-shorts\new_short.ps1 -Slug my-short -Template onetake`.
 Two complete, reproducible reference shorts live in [`examples/`](examples/README.md) (`aufzug`, `wolkenkratzer`) – scene code,
 camera paths, HUD counters, captions, SFX and voice timeline included. Rules for retention and safe zones: [`SHORTS-REGELN.md`](SHORTS-REGELN.md).
 
