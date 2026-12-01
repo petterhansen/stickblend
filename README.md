@@ -19,9 +19,9 @@ blender -b --factory-startup -P stickblend/demo_showcase.py
 ### Physics FX (`stickblend/fx.py`) & Video Motion Capture (`stickblend/mocap.py`)
 
 <p align="center">
-  <img src="docs/fx_fire_block.gif" alt="Mantaflow fire and smoke colliding with an obstacle block" width="230" />
-  <img src="docs/fx_fire_glassbox.gif" alt="Mantaflow fire and accumulating smoke inside a glass box" width="230" />
-  <img src="docs/mocap_dance.gif" alt="Video-to-Stickman motion capture dance with 2-bone arm and leg IK" width="185" />
+  <img src="docs/fx_fire_block.gif" alt="Mantaflow fire and smoke colliding with an obstacle block" width="210" />
+  <img src="docs/fx_fire_glassbox.gif" alt="Mantaflow fire and accumulating smoke inside a glass box" width="210" />
+  <img src="docs/mocap_dance.gif" alt="Video-to-Stickman motion capture side-by-side comparison" width="300" />
 </p>
 <p align="center">
   <img src="docs/fx_liquids.gif" alt="Mantaflow liquid glass box fill: Water, Slime, and Crusted Lava with reacting Stickman" width="660" />
