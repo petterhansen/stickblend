@@ -1184,13 +1184,14 @@ def fire_sim(name, domain_min, domain_max, f0, f1, cache_dir, sources=(), obstac
 
 # ================================================================== Fluessigkeit (Mantaflow, wird einmal gebacken)
 LIQUIDS = {
-    # Hinweis: Mantaflow-Viskositaet (visc=(Basis, Exponent)) laesst Fluessigkeit in Domains von mehreren Metern praktisch erstarren.
-    # Nur fuer kleine Szenen (< ~3 m) ausprobieren; sonst Zaehigkeit ueber Aussehen und time_scale andeuten.
-    "water":    dict(col="1c7ed6", rough=0.04, trans=0.75, alpha=0.42, ior=1.33, visc=None, emit=0.0, coat=1.0),
-    "molasses": dict(col="2a0e02", rough=0.28, trans=0.0,  alpha=1.0,  ior=1.45, visc=None, emit=0.0, coat=0.15, spec=0.25),
-    "mud":      dict(col="5a4028", rough=0.55, trans=0.0,  alpha=1.0,  ior=1.4,  visc=None, emit=0.0, coat=0.0,  spec=0.3),
-    "lava":     dict(col="ff4a0a", rough=0.65, trans=0.0,  alpha=1.0,  ior=1.4,  visc=None, emit=4.5, crust=True),
-    "slime":    dict(col="52d824", rough=0.12, trans=0.35, alpha=0.72, ior=1.4,  visc=None, emit=0.35, coat=0.9),
+    # visc = Mantaflow viscosity_value (aktiv fuer Domains <= 4 m; bei riesigen Flutwellen > 4 m automatisch aus).
+    # tension = Oberflaechenspannung (zieht Tropfen zu dicken Klumpen zusammen, ideal fuer Schleim/Lava).
+    # time_scale = Standard-Fliessgeschwindigkeit (Wasser = 1.0, Schleim = 0.82, Lava = 0.58).
+    "water":    dict(col="1c7ed6", rough=0.04, trans=0.75, alpha=0.42, ior=1.33, visc=0.0,   tension=0.0, time_scale=1.0,  smooth=2, emit=0.0,  coat=1.0),
+    "molasses": dict(col="2a0e02", rough=0.28, trans=0.0,  alpha=1.0,  ior=1.45, visc=0.04,  tension=0.3, time_scale=0.82, smooth=4, emit=0.0,  coat=0.15, spec=0.25),
+    "mud":      dict(col="5a4028", rough=0.55, trans=0.0,  alpha=1.0,  ior=1.4,  visc=0.055, tension=0.35,time_scale=0.78, smooth=4, emit=0.0,  coat=0.0,  spec=0.3),
+    "lava":     dict(col="ff4a0a", rough=0.65, trans=0.0,  alpha=1.0,  ior=1.4,  visc=0.075, tension=0.3, time_scale=0.75, smooth=4, emit=4.5,  crust=True),
+    "slime":    dict(col="52d824", rough=0.12, trans=0.35, alpha=0.72, ior=1.4,  visc=0.035, tension=0.9, time_scale=0.90, smooth=5, emit=0.35, coat=0.9),
 }
 
 
@@ -1257,26 +1258,41 @@ def _box_obj(name, mn, mx, coll):
 
 
 def liquid(name, domain_min, domain_max, f0, f1, cache_dir, res=128, blocks=(), inflows=(), obstacles=(), look="water",
-           mesh_scale=2, smooth=2, time_scale=1.0, spray=False, bake=True, coll=None, open_sides=("front",)):
+           mesh_scale=2, smooth=None, time_scale=None, spray=False, bake=True, coll=None, open_sides=("front",)):
     """Mantaflow-Fluessigkeit in einem Kasten domain_min..domain_max (m), gebacken fuer die globalen Bilder f0..f1.
     blocks   = [(min, max)]                         Fluessigkeit, die ab f0 da ist (Tank, Welle, See)
     inflows  = [dict(min=, max=, vel=(x,y,z), on=(t0, t1))]  Quelle mit Anfangsgeschwindigkeit (Rohrbruch, Flutwelle)
     obstacles= [obj, ...]                            feste Hindernisse (Haeuser, Autos, Gelaende-Mesh)
-    look     = Schluessel aus LIQUIDS oder eigenes dict. res = Aufloesung der laengsten Kante (96 Test, 160-256 final).
+    look     = Schluessel aus LIQUIDS oder eigenes dict (setzt automatisch passende Viskositaet, Oberflaechenspannung,
+               Smoothness & time_scale fuer Wasser, Schleim, Lava, Schlamm, Melasse).
+    res      = Aufloesung der laengsten Kante (64-88 Test, 128-200 final).
     Gebacken wird nur, wenn im cache_dir kein passender Stand liegt (Fingerabdruck der Parameter).
     Gibt das Domain-Objekt zurueck (traegt die Oberflaeche)."""
     import hashlib, json, os
     c = coll or _coll("fx_liquid")
     L_ = LIQUIDS[look] if isinstance(look, str) else look
+    eff_smooth = L_.get("smooth", 2) if smooth is None else smooth
+    eff_ts = L_.get("time_scale", 1.0) if time_scale is None else time_scale
+    dom_extent = max(abs(domain_max[i] - domain_min[i]) for i in range(3))
+    eff_visc = L_.get("visc", 0.0) if dom_extent <= 4.0 else 0.0
+    eff_tens = L_.get("tension", 0.0) if dom_extent <= 4.0 else 0.0
+
     dom = _box_obj(name, domain_min, domain_max, c)
     md = dom.modifiers.new("Fluid", "FLUID"); md.fluid_type = "DOMAIN"; d = md.domain_settings
     d.domain_type = "LIQUID"; d.resolution_max = res; d.use_mesh = True; d.mesh_scale = mesh_scale
-    d.mesh_smoothen_pos = smooth; d.mesh_smoothen_neg = smooth; d.time_scale = time_scale
+    d.mesh_smoothen_pos = eff_smooth; d.mesh_smoothen_neg = eff_smooth; d.time_scale = eff_ts
     d.use_spray_particles = spray; d.use_flip_particles = False
     for side in ("back", "bottom", "front", "left", "right", "top"):
         setattr(d, "use_collision_border_" + side, side not in open_sides and side != "top")
-    if L_.get("visc"):
-        d.use_viscosity = True; d.viscosity_base, d.viscosity_exponent = L_["visc"]
+    if eff_visc and isinstance(eff_visc, (int, float)) and eff_visc > 0.0:
+        d.use_viscosity = True
+        if hasattr(d, "viscosity_value"):
+            d.viscosity_value = float(eff_visc)
+    elif isinstance(eff_visc, (tuple, list)):
+        d.use_diffusion = True; d.viscosity_base, d.viscosity_exponent = eff_visc
+    if eff_tens and eff_tens > 0.0:
+        d.use_diffusion = True
+        d.surface_tension = float(eff_tens)
     d.cache_type = "ALL"; d.cache_frame_start = f0; d.cache_frame_end = f1
     d.cache_data_format = "OPENVDB"; d.cache_mesh_format = "BOBJECT"
     os.makedirs(cache_dir, exist_ok=True); d.cache_directory = cache_dir
@@ -1306,7 +1322,7 @@ def liquid(name, domain_min, domain_max, f0, f1, cache_dir, res=128, blocks=(), 
     key = json.dumps(dict(a=list(domain_min), b=list(domain_max), f=(f0, f1), r=res, bl=[(list(a), list(b)) for a, b in blocks],
                           inf=[{k: (list(v) if isinstance(v, (tuple, list)) else v) for k, v in x.items()} for x in inflows],
                           obs=[(o.name, [round(x, 3) for x in o.matrix_world.translation], [round(x, 3) for x in o.dimensions]) for o in obstacles],
-                          v=L_.get("visc"), os=list(open_sides), ms=mesh_scale, sm=smooth, ts=time_scale, sp=spray),
+                          v=eff_visc, tn=eff_tens, os=list(open_sides), ms=mesh_scale, sm=eff_smooth, ts=eff_ts, sp=spray),
                      sort_keys=True, default=str)
     fp = hashlib.sha1(key.encode()).hexdigest()[:12]; stamp = os.path.join(cache_dir, "fx_stamp.txt")
     fresh = os.path.exists(stamp) and open(stamp).read().strip() == fp
